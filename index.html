@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
   <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; media-src 'self'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#b5bffb">
   <title>lovexiao.com</title>
@@ -163,16 +164,6 @@ h1 {font-size:clamp(1.8rem,2.45vw,2.6rem); margin:0; line-height:1.3; letter-spa
   display:flex; gap:6px; justify-content:center; width:auto; padding:0 10px;
   font-size:.94rem; font-weight:700; color:#a82253; background:#ffe3ed;
 }
-#dock #sound[aria-expanded="true"] {background:#ffc2d9;box-shadow:inset 0 -3px #ed98b8;}
-#song {position:relative; z-index:6; flex:none; align-self:center; width:min(94vw,462px);
-  margin:16px 0 0; --p:2px; border-radius:11px; --tint:#ffbfd2;}
-#song .bar {padding:0 5px 0 12px; height:37px; gap:3px;letter-spacing:0;}
-#song .bar button {width:34px;height:34px;display:grid;place-items:center;font:bold 1.35rem/1 monospace;}
-#song .bar a {color:var(--ink);margin-left:auto;font-size:.875rem;padding:6px;text-underline-offset:3px;}
-#song .bar :is(button,a):hover {color:#941b53;}
-#song-player {position:relative;height:175px;display:grid;place-items:center;background:#faf8fb;}
-#song-load {margin:0 12px;font-size:.925rem;text-align:center;}
-#song-player iframe {border:0;display:block;position:absolute;inset:0;width:100%;height:175px;}
 @media (max-width:430px){
   #dock #sound {padding:0 6px;font-size:.875rem;gap:4px;}
   #dock #sound svg {width:16px;}
@@ -180,12 +171,42 @@ h1 {font-size:clamp(1.8rem,2.45vw,2.6rem); margin:0; line-height:1.3; letter-spa
   #dock .rule {margin:0 2px 0 4px;}
 }
 @media (max-width:349px){ #meter .track {display:none;} }
-@media (max-height:700px) {
-  #song {position:absolute;bottom:calc(var(--safe) + var(--gap) * .65 + var(--footer) + 12px);
-    max-height:calc(100% - var(--footer) - 38px);overflow:auto;}
-}
-@media (min-width:860px) and (max-height:700px) {
-  #song {right:20px; width:min(360px,34vw);}
+#dock #sound {overflow:hidden;box-shadow:inset 0 -3px #f7b2c8;}
+#sound::after {content:"";position:absolute;bottom:0;left:0;height:3px;width:var(--played,0%);background:#c83364;}
+#dock #sound.playing {background:#ffc9db;color:#902044;}
+#sound .equalizer {display:none;align-items:center;justify-content:center;width:19px;height:18px;gap:2px;}
+#sound.playing .equalizer {display:flex;}
+#sound.playing svg {display:none;}
+.equalizer i {background:currentColor;width:3px;height:14px;animation:music-bars .6s ease-in-out infinite alternate;}
+.equalizer i:nth-child(2) {animation-delay:-.35s;height:18px;}
+.equalizer i:nth-child(3) {animation-delay:-.19s;height:12px;}
+.equalizer i:nth-child(4) {animation-delay:-.48s;height:16px;}
+@keyframes music-bars {from{transform:scaleY(.24)} to{transform:scaleY(1)}}
+@media(max-width:430px){ #sound .equalizer {width:16px;} }
+
+.wrapped #dock,.wrapped #dismiss {display:none;}
+.wrapped #bunny {pointer-events:none;}
+.wrapped #letter {width:min(88vw,398px);}
+.wrapped #letter .bar::after {content:"♥";color:#aa2b57;font-size:1.5rem;line-height:1;}
+.wrapped #letter .paper {padding:24px 12px 29px;gap:12px;}
+.wrapped #letter h1 {padding:0;font-size:clamp(1.28rem,6.3vw,1.88rem);}
+#gift {display:flex;align-items:center;flex-direction:column;gap:18px;max-width:100%;text-align:center;}
+#dedication {font-size:.96rem;margin:0;color:#774f70;letter-spacing:.035em;}
+#unseal {position:relative;isolation:isolate;font-weight:700;background:#ffb9d0;min-width:182px;
+  min-height:46px;overflow:hidden;padding:8px 17px;border:2px solid var(--ink);border-radius:9px;
+  box-shadow:3px 3px var(--ink),inset 0 -4px #f78cb2,inset 0 4px #ffd7e7;}
+#unseal:disabled {background:#f9e7ee;cursor:progress;box-shadow:3px 3px var(--ink);}
+#unseal:disabled::before {content:"";position:absolute;inset:0;background:#ffc0d6;z-index:-1;
+  transform-origin:left;transform:scaleX(var(--done,0));transition:transform .2s;}
+#unseal:enabled:active {transform:translate(2px,2px);box-shadow:1px 1px var(--ink);}
+#gift a {font-size:.89rem;color:#853c62;text-underline-offset:3px;}
+@media(max-height:480px) {
+  .wrapped #letter .paper {padding:8px 6px 13px;gap:5px;}
+  .wrapped #bunny {max-width:23vh;}
+  #gift {gap:8px;}
+  #unseal {min-height:35px;padding:4px 10px;}
+  .wrapped #letter h1 {font-size:1.12rem;}
+  #dedication {font-size:.88rem;}
 }
 
 @supports not (width:clamp(2px,4vw,40px)) {
@@ -204,7 +225,7 @@ h1 {font-size:clamp(1.8rem,2.45vw,2.6rem); margin:0; line-height:1.3; letter-spa
 }
 </style>
 </head>
-<body>
+<body class="wrapped">
   <canvas id="sky" aria-hidden="true"></canvas>
   <div id="lights" aria-hidden="true"></div>
   <main aria-label="给小潇的 520 句悄悄话">
@@ -218,10 +239,15 @@ h1 {font-size:clamp(1.8rem,2.45vw,2.6rem); margin:0; line-height:1.3; letter-spa
           <button id="dismiss" type="button" aria-label="关闭中间的提示" title="关闭这张提示"></button>
         </div>
         <div class="paper">
-          <button type="button" id="bunny" aria-label="给小兔一个拥抱" title="抱抱">
+          <button type="button" id="bunny" disabled aria-label="给小兔一个拥抱" title="抱抱">
             <canvas id="sprite" width="80" height="54" aria-hidden="true"></canvas>
           </button>
-          <h1><span>小潇</span>，我想你了！</h1>
+          <h1 id="hello"><span>小潇</span>，有封信给你</h1>
+          <div id="gift">
+            <p id="dedication">把想说的话，藏在一首歌里。</p>
+            <button type="button" id="unseal" disabled>正在准备音乐…</button>
+          </div>
+          <h1 id="greeting" hidden><span>小潇</span>，我想你了！</h1>
         </div>
       </article>
     </div>
@@ -234,24 +260,15 @@ h1 {font-size:clamp(1.8rem,2.45vw,2.6rem); margin:0; line-height:1.3; letter-spa
       <span class="rule"></span>
       <button type="button" id="play" aria-label="暂停" title="暂停"></button>
       <button type="button" id="replay" aria-label="重新播放" title="重新播放"></button>
-      <button type="button" id="sound" aria-controls="song" aria-expanded="false" aria-label="打开蔡依林《说爱你》播放器" title="打开蔡依林《说爱你》播放器">
+      <button type="button" id="sound" aria-pressed="false" aria-label="播放蔡依林《说爱你》">
+        <span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <svg aria-hidden="true" viewBox="0 0 18 18" width="19" height="19" shape-rendering="crispEdges">
           <path fill="currentColor" d="M5 3h5V2h5V1h2v12h-1v1h-1v1h-4v-1h-1v-3h1v-1h4V5h-4v1H7v9H6v1H5v1H1v-1H0v-3h1v-1h4Z"/>
         </svg>
         说爱你
       </button>
     </div>
-    <section id="song" class="window" hidden aria-label="蔡依林《说爱你》">
-      <div class="bar">
-        <span>送给小潇的歌</span>
-        <a href="https://y.qq.com/n/ryqq/songDetail/002UJg1T3tbCsK" target="_blank" rel="noopener noreferrer">QQ 音乐</a>
-        <button id="fold-song" type="button" title="收起播放器，继续听歌" aria-label="收起播放器，继续听歌">−</button>
-        <button id="stop-song" type="button" title="关闭播放器并停止音乐" aria-label="关闭播放器并停止音乐">×</button>
-      </div>
-      <div id="song-player">
-        <p id="song-load" role="status">正在加载《说爱你》…</p>
-      </div>
-    </section>
+    <audio id="recording" src="song.mp3" preload="auto" playsinline></audio>
     <p id="status" role="status" class="sr"></p>
   </main>
   <div id="bursts" aria-hidden="true"></div>
@@ -457,58 +474,98 @@ const art = (() => {
 
 </script>
 <script>
-// Load the official track player only when a visitor asks for music.
-(() => {
+// This player is used only in the edition packaged with an audio file.
+const loveSong = (() => {
+  'use strict';
   const button = document.getElementById('sound');
-  const song = document.getElementById('song');
-  const player = document.getElementById('song-player');
-  const loading = document.getElementById('song-load');
-  let frame, timeout;
-  function mount() {
-    if (frame) return;
-    loading.hidden = false;
-    loading.textContent = '正在加载《说爱你》…';
-    frame = document.createElement('iframe');
-    frame.title = '蔡依林《说爱你》 · Apple Music';
-    frame.allow = 'autoplay; encrypted-media; fullscreen; clipboard-write';
-    frame.referrerPolicy = 'no-referrer';
-    frame.src = 'https://embed.music.apple.com/cn/album/%E7%9C%8B%E6%88%9172%E8%AE%8A/320494434?i=320494519';
-    frame.onload = () => {
-      clearTimeout(timeout);
-      loading.hidden = true;
-    };
-    timeout = setTimeout(() => {
-      loading.textContent = '加载较慢，也可以从上方打开 QQ 音乐。';
-    }, 9000);
-    player.append(frame);
+  const audio = document.getElementById('recording');
+  const status = document.getElementById('status');
+  const title = '蔡依林《说爱你》';
+  let enabled = true;
+  let waitingForTap = true;
+  let hiddenPaused = false;
+  audio.volume = 0.62;
+
+  function render() {
+    const playing = !audio.paused && !audio.ended;
+    button.setAttribute('aria-pressed', String(playing));
+    button.setAttribute('aria-label', (playing ? '暂停' : '播放') + title);
+    button.title = button.getAttribute('aria-label');
+    button.classList.toggle('playing', playing);
   }
-  function display(open) {
-    if (open) mount();
-    song.hidden = !open;
-    button.setAttribute('aria-expanded', String(open));
-    button.title = open ? '收起播放器，继续听歌' : '打开蔡依林《说爱你》播放器';
-    button.setAttribute('aria-label',button.title);
-    if (!open) button.focus({preventScroll:true});
-    window.dispatchEvent(new Event('songlayout'));
+  function start() {
+    if (!enabled || document.hidden || !audio.paused || !audio.getAttribute('src') ||
+        document.body.classList.contains('wrapped')) return;
+    const request = audio.play();
+    if (request) request.catch(error => {
+      if (error.name === 'NotAllowedError') waitingForTap = true;
+      else if (error.name !== 'AbortError') status.textContent = '歌曲暂时无法播放，请点音乐键重试。';
+      render();
+    });
   }
-  button.onclick = () => display(song.hidden);
-  document.getElementById('fold-song').onclick = () => display(false);
-  document.getElementById('stop-song').onclick = () => {
-    clearTimeout(timeout);
-    if (frame) {
-      frame.onload = null;
-      frame.remove();
-      frame = null;
+  function sync(paused, restart = false) {
+    hiddenPaused = false;
+    if (restart && audio.readyState) audio.currentTime = 0;
+    if (paused || document.hidden) {
+      hiddenPaused = document.hidden && !paused && enabled && !audio.ended;
+      audio.pause();
+    } else if (!audio.ended || restart) {
+      start();
     }
-    display(false);
+  }
+  audio.addEventListener('playing', () => {
+    waitingForTap = false;
+    render();
+  });
+  audio.addEventListener('pause', render);
+  audio.addEventListener('ended', render);
+  audio.addEventListener('timeupdate', () => {
+    button.style.setProperty('--played', (audio.currentTime / audio.duration * 100 || 0) + '%');
+  });
+  button.onclick = () => {
+    enabled = audio.paused || audio.ended;
+    hiddenPaused = false;
+    waitingForTap = false;
+    if (!enabled) audio.pause();
+    else {
+      if (audio.error) audio.load();
+      if (audio.ended) audio.currentTime = 0;
+      start();
+    }
+    render();
   };
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !song.hidden) {
-      e.stopImmediatePropagation();
-      display(false);
+  document.addEventListener('click', event => {
+    if (waitingForTap && !event.target.closest('#dock') &&
+        !document.body.classList.contains('paused')) start();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && !audio.paused) {
+      hiddenPaused = true;
+      audio.pause();
+    } else if (!document.hidden && hiddenPaused) {
+      hiddenPaused = false;
+      start();
     }
-  }, true);
+  });
+  render();
+  return { sync };
 })();
+
+function openEnvelope(begin) {
+  const get = id => document.getElementById(id);
+  const button = get('unseal');
+  button.textContent = '♫  拆开这封信';
+  button.disabled = false;
+  button.onclick = () => {
+    document.body.classList.remove('wrapped');
+    get('bunny').disabled = false;
+    get('gift').remove();
+    get('hello').remove();
+    get('greeting').hidden = false;
+    begin();
+    get('sound').focus({preventScroll:true});
+  };
+}
 
 </script>
 <script>
@@ -1101,7 +1158,7 @@ const messages = {
   const field=$('field'), stacks=$('stacks'), letter=$('letter');
   const reduced=art.reduce;
   let elapsed=0, count=0, lastTime=0, frame=0;
-  let paused=false, complete=false;
+  let paused=true, complete=false;
   let slots=[], cursor=0, remaining=0, active, generation=0, step=6, noteWidth, noteHeight;
   let nextMessage, palette=[], hugUntil=0, blinkState='';
   const rand = (a,b) => a+Math.random()*(b-a);
@@ -1306,11 +1363,12 @@ const messages = {
     $('status').textContent='';
     count=1;elapsed=0;generation=0;hugUntil=0;paused=complete=false;
     palette=[];nextMessage=makeDeck();blinkState='';
-    layout();progress();paintFace(0);resumeClock();
+    layout();progress();paintFace(0);resumeClock();loveSong.sync(false,true);
   }
   function toggle() {
     if(complete){replay();return;}
     paused=!paused;
+    loveSong.sync(paused);
     $('status').textContent=paused?'已暂停':'继续播放';
     resumeClock();
   }
@@ -1328,11 +1386,11 @@ const messages = {
     if(paused)setTimeout(()=>{if(paused){hugUntil=0;paintFace(elapsed)}},700);
   };
   document.addEventListener('keydown',e=>{
-    if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(document.body.classList.contains('wrapped')||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible'))) {
       e.preventDefault();toggle();
     } else if(e.key==='Escape') {
-      paused=true;complete=false;
+      paused=true;complete=false;loveSong.sync(true);
       stacks.textContent='';$('halo').textContent='';letter.hidden=true;
       for(const s of slots)s.windows=[];
       remaining=0;resumeClock();
@@ -1366,7 +1424,7 @@ const messages = {
   window.addEventListener('songlayout',reflow);
   if (reduced.addEventListener) reduced.addEventListener('change',reflow);
   else if (reduced.addListener) reduced.addListener(reflow);
-  replay();
+  openEnvelope(replay);
 })();
 
 </script>
