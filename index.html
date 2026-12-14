@@ -184,6 +184,31 @@ h1 {font-size:clamp(1.8rem,2.45vw,2.6rem); margin:0; line-height:1.3; letter-spa
 @keyframes music-bars {from{transform:scaleY(.24)} to{transform:scaleY(1)}}
 @media(max-width:430px){ #sound .equalizer {width:16px;} }
 
+/* Separate the translating body from the card's pop-in and impact animations. */
+.drifter {position:absolute;left:0;top:0;width:var(--w);height:var(--h);will-change:transform;}
+.drifter .note {animation:pop-note .18s ease-out both;}
+.drifter .note.covered {animation-duration:.12s;}
+.drifter .note .message {padding:0 5px;line-height:1.32;}
+.drifter .note .bar {font-size:var(--text);padding:0 7px;gap:5px;}
+.drifter .note .bar img {width:16px;}
+.drifter .note .bar .close {height:100%;}
+.drifter .note .bar svg {width:14px;}
+.drifter.leaving {pointer-events:none;}
+.drifter.leaving .note {pointer-events:none;animation:leave .26s ease-in both;}
+.paused .drifter .note {animation-play-state:paused;}
+.drifter.hit-x {animation:bounce-x .18s ease-out;}
+.drifter.hit-y {animation:bounce-y .18s ease-out;}
+@keyframes pop-note {from{transform:scale(.88);opacity:0}to{transform:none;opacity:1}}
+@keyframes bounce-x {30%{scale:.94 1.04}65%{scale:1.015 .995}}
+@keyframes bounce-y {30%{scale:1.035 .92}65%{scale:.995 1.02}}
+@media (max-height:400px) and (max-width:540px) {
+  body:not(.wrapped):not(.finished) #letter {width:min(40vw,170px)}
+  body:not(.wrapped):not(.finished) #letter .site-name {font-size:.7rem}
+  body:not(.wrapped):not(.finished) #letter .stripes {display:none}
+  body:not(.wrapped):not(.finished) #letter .paper {padding:5px 0 8px;gap:3px}
+  body:not(.wrapped):not(.finished) #bunny {max-width:16vh}
+}
+
 .wrapped #dock,.wrapped #dismiss {display:none;}
 .wrapped #bunny {pointer-events:none;}
 .wrapped #letter {width:min(88vw,398px);}
@@ -259,7 +284,7 @@ h1 {font-size:clamp(1.8rem,2.45vw,2.6rem); margin:0; line-height:1.3; letter-spa
       </div>
       <span class="rule"></span>
       <button type="button" id="play" aria-label="暂停" title="暂停"></button>
-      <button type="button" id="replay" aria-label="重新播放" title="重新播放"></button>
+      <button type="button" id="replay" aria-label="重播弹窗" title="只重播文字弹窗"></button>
       <button type="button" id="sound" aria-pressed="false" aria-label="播放蔡依林《说爱你》">
         <span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <svg aria-hidden="true" viewBox="0 0 18 18" width="19" height="19" shape-rendering="crispEdges">
@@ -503,16 +528,6 @@ const loveSong = (() => {
       render();
     });
   }
-  function sync(paused, restart = false) {
-    hiddenPaused = false;
-    if (restart && audio.readyState) audio.currentTime = 0;
-    if (paused || document.hidden) {
-      hiddenPaused = document.hidden && !paused && enabled && !audio.ended;
-      audio.pause();
-    } else if (!audio.ended || restart) {
-      start();
-    }
-  }
   audio.addEventListener('playing', () => {
     waitingForTap = false;
     render();
@@ -548,7 +563,7 @@ const loveSong = (() => {
     }
   });
   render();
-  return { sync };
+  return { start };
 })();
 
 function openEnvelope(begin) {
@@ -562,6 +577,7 @@ function openEnvelope(begin) {
     get('gift').remove();
     get('hello').remove();
     get('greeting').hidden = false;
+    loveSong.start();
     begin();
     get('sound').focus({preventScroll:true});
   };
@@ -1159,9 +1175,6 @@ const messages = {
   const reduced=art.reduce;
   let elapsed=0, count=0, lastTime=0, frame=0;
   let paused=true, complete=false;
-  let slots=[], cursor=0, remaining=0, active, generation=0, step=6, noteWidth, noteHeight;
-  let nextMessage, palette=[], hugUntil=0, blinkState='';
-  const rand = (a,b) => a+Math.random()*(b-a);
   function draw(pool,n,excluded=[]) {
     if(!pool.length) for(let i=0;i<n;i++)pool.push(i);
     const free=pool.filter(i=>!excluded.includes(i));
@@ -1170,113 +1183,187 @@ const messages = {
     pool.splice(pool.indexOf(pick),1);
     return pick;
   }
+  let cars=[], cardW, cardH, arena, goal, cursor=0;
+  let nextMessage, palette=[], hugUntil=0, blinkState='';
+  let lastSpark=-Infinity;
+  const rand = (a,b) => a+Math.random()*(b-a);
+  const sign = () => Math.random()<.5 ? -1 : 1;
+  const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
+
+  // Seed only in free space. The lanes disappear as soon as motion starts.
   function layout() {
-    const w=field.clientWidth, h=field.clientHeight;
-    const compact=w<760||h<560;
-    const sideSpace=(w-letter.offsetWidth)/2;
-    const cap=(h-letter.offsetHeight)/2;
-    const wide=sideSpace>221 || h<400;
-    const small=w<500||h<470;
-    const font=small?14:w<1130?15:16;
-    noteWidth=Math.floor(wide? Math.max(154, Math.min(sideSpace-37, Math.max(232,Math.min(w*.205,315)))) : Math.min(w-54,w<480?228:258));
-    noteHeight=small?80:h<670?88:Math.min(110,Math.round(h*.072+49));
-    step=compact?4:6;
-    stacks.style.cssText='--w:'+noteWidth+'px;--h:'+noteHeight+'px;--bar:'+(small?25:h<670?28:31)+'px;--text:'+font/16+'rem';
-    const locations=[];
-    function place(x,y,drift=1) {
-      const margin=compact?10:19;
-      const xx=Math.max(margin,Math.min(w-noteWidth-margin, x-noteWidth/2));
-      const yy=Math.max(margin,Math.min(h-noteHeight-margin, y-noteHeight/2));
-      locations.push({x:xx,y:yy,drift,windows:[]});
+    const w=field.clientWidth,h=field.clientHeight;
+    const small=w<560||h<460, font=w<355?12.5:small?13:w<1080?14:15;
+    cardW=Math.floor(w<560?clamp(w*.39,132,172):clamp(w*.19,small?148:166,252));
+    cardH=small?72:h<620?80:h<820?87:94;
+    const gap=small?12:15, rim=4;
+    const bw=cardW+gap, bh=cardH+gap;
+    const lw=letter.hidden?0:letter.offsetWidth+14, lh=letter.hidden?0:letter.offsetHeight+14;
+    const x=(w-lw)/2, y=(h-lh)/2;
+    const box=field.getBoundingClientRect();
+    arena={left:box.left,top:box.top,w,h,bw,bh,x0:rim+bw/2,x1:w-rim-bw/2,y0:rim+bh/2,y1:h-rim-bh/2,
+      dx:(lw+bw)/2,dy:(lh+bh)/2};
+    stacks.style.cssText='--w:'+cardW+'px;--h:'+cardH+'px;--bar:'+(small?23:28)+'px;--text:'+font+'px';
+    function grid(left,top,width,height) {
+      const cols=Math.floor(width/bw), rows=Math.floor(height/bh), out=[];
+      for(let j=0;j<rows;j++) for(let i=0;i<cols;i++){
+        out.push({x:left+(i+.5)*width/cols,y:top+(j+.5)*height/rows});
+      }
+      return out;
     }
-    if(wide) {
-      const rows=Math.max(1,Math.min(4,Math.floor((h-10)/(noteHeight+36))));
-      const sx=Math.max(0,(sideSpace-noteWidth-50)*.34);
-      const edge=sideSpace*.5;
-      const patterns=[.18,-.78,.91,-.3];
-      for(let i=0;i<rows;i++) {
-        const row=(i+.5)*h/rows;
-        const offset=Math.min(24,h/rows*.085);
-        place(edge+sx*patterns[i],row+(i%2===0?offset:-offset));
-        place(w-edge+sx*patterns[(i+2)%4],row+(i%2===0?-offset:offset),-1);
-      }
-      if(cap>noteHeight+35) {
-        place(w*.47,cap*.51,1);
-        place(w*.53,h-cap*.48,-1);
-      }
+    const width=w-2*rim,height=h-2*rim;
+    const vertical=[
+      ...grid(rim,rim,width,y-rim),...grid(rim,h-y,width,y-rim),
+      ...grid(rim,y,x-rim,lh),...grid(w-x,y,x-rim,lh)
+    ];
+    const horizontal=[
+      ...grid(rim,rim,x-rim,height),...grid(w-x,rim,x-rim,height),
+      ...grid(x,rim,lw,y-rim),...grid(x,h-y,lw,y-rim)
+    ];
+    const options=shuffled(letter.hidden?grid(rim,rim,width,height):
+      (vertical.length>=horizontal.length?vertical:horizontal));
+    const n=Math.min(14,options.length<=4?options.length:Math.ceil(options.length*(options.length<=8 ? .66 : .53)));
+    const seeds=[];
+    // Give the first few cards some room, even in narrow portrait layouts.
+    while(seeds.length<n) {
+      let best=0, score=-1;
+      options.forEach((p,i)=>{
+        let nearest=Infinity;
+        for(const other of seeds) nearest=Math.min(nearest,((p.x-other.x)/bw)**2+((p.y-other.y)/bh)**2);
+        if(nearest>score){best=i;score=nearest;}
+      });
+      seeds.push(options.splice(best,1)[0]);
+    }
+    const speed=clamp(Math.sqrt(w*h)*.105,45,138);
+    const old=cars;
+    cars=seeds.map((p,i)=>{
+      const c=old[i]||{el:document.createElement('div'),windows:[],capacity:0};
+      const el=c.el;
+      el.className='drifter';
+      if(!el.parentElement)stacks.append(el);
+      return Object.assign(c,{x:p.x,y:p.y, vx:sign()*speed*rand(.68,1.18),vy:sign()*speed*rand(.60,1.08),
+              lastHit:-Infinity,hit:''});
+    });
+    for(const c of old.slice(n)) c.el.remove();
+    cursor=0;
+    // The stack follows a single trajectory, so the front sentence remains readable.
+    goal=reduced.matches?14:clamp(Math.ceil(17/Math.max(1,n)),2,5);
+    renderCars();
+  }
+  function impact(c,axis) {
+    if(elapsed-c.lastHit<185)return;
+    c.lastHit=elapsed;
+    c.hit=axis;
+  }
+  function bounds(c) {
+    const {x0,x1,y0,y1,w,h,dx,dy}=arena;
+    if(c.x<x0||c.x>x1) {
+      c.vx=(c.x<x0?1:-1)*Math.abs(c.vx);
+      c.x=clamp(c.x,x0,x1);impact(c,'x');
+    }
+    if(c.y<y0||c.y>y1) {
+      c.vy=(c.y<y0?1:-1)*Math.abs(c.vy);
+      c.y=clamp(c.y,y0,y1);impact(c,'y');
+    }
+    if(letter.hidden)return;
+    const rx=c.x-w/2,ry=c.y-h/2;
+    const ox=dx-Math.abs(rx),oy=dy-Math.abs(ry);
+    if(ox<=0||oy<=0)return;
+    // A narrow phone may have no navigable space beside the central letter.
+    if(w/2-dx>=x0 && (ox<oy || h/2-dy<y0)) {
+      const side=rx<0?-1:1;
+      c.x=w/2+side*dx;c.vx=side*Math.abs(c.vx);impact(c,'x');
     } else {
-      const room = w-noteWidth;
-      const n=cap>=2*noteHeight+20?2:1;
-      for(let i=0;i<n;i++) {
-        const inset=n>1 ? (i+.5)/n : .51;
-        const x=noteWidth/2+room*(i%2?.78:.22);
-        place(x,cap*inset,i%2?-1:1);
-        place(w-x,h-cap*inset,i%2?1:-1);
+      const side=ry<0?-1:1;
+      c.y=h/2+side*dy;c.vy=side*Math.abs(c.vy);impact(c,'y');
+    }
+  }
+  function collide(a,b) {
+    const ox=arena.bw-Math.abs(b.x-a.x),oy=arena.bh-Math.abs(b.y-a.y);
+    if(ox<=0||oy<=0)return;
+    // Equal masses exchange only their normal velocities. Keep tangential motion.
+    const axis=ox<oy?'x':'y', v='v'+axis;
+    const normal=b[axis]>=a[axis]?1:-1;
+    const split=(Math.min(ox,oy)+.02)*.5*normal;
+    a[axis]-=split;b[axis]+=split;
+    if((a[v]-b[v])*normal<=0)return;
+    const t=a[v];a[v]=b[v];b[v]=t;
+    impact(a,axis);impact(b,axis);
+    if(elapsed-lastSpark>330) {
+      lastSpark=elapsed;
+      art.burst(arena.left+(a.x+b.x)/2,arena.top+(a.y+b.y)/2,4);
+    }
+  }
+  function move(ms) {
+    if(reduced.matches||ms<=0||!cars.length)return;
+    const seconds=Math.min(ms,70)*.001;
+    const steps=Math.ceil(seconds*100),dt=seconds/steps;
+    for(let i=0;i<steps;i++){
+      for(const c of cars) {
+        if(!c.windows.length)continue;
+        c.x+=c.vx*dt;c.y+=c.vy*dt;bounds(c);
       }
-      if (w>2*noteWidth+90 && n===1) {
-        locations.length=0;
-        place(w*.25,cap/2);place(w*.75,h-cap/2,-1);
-        place(w*.75,cap/2,-1);place(w*.25,h-cap/2);
+      // Resolve simultaneous contacts with the wall or a third card.
+      for(let pass=0;pass<4;pass++) {
+        let touched=false;
+        for(let j=0;j<cars.length;j++) {
+          const a=cars[j]; if(!a.windows.length)continue;
+          for(let k=j+1;k<cars.length;k++) {
+            const b=cars[k];
+            if(!b.windows.length||Math.abs(b.x-a.x)>=arena.bw||Math.abs(b.y-a.y)>=arena.bh)continue;
+            collide(a,b);bounds(a);bounds(b);touched=true;
+          }
+        }
+        if(!touched)break;
       }
     }
-    // Distribute the initial windows across the screen, then grow little fans.
-    slots=locations.filter((_,i)=>i%4===0||i%4===3).concat(locations.filter((_,i)=>i%4===1||i%4===2));
-    cursor=0;remaining=0;
+    renderCars();
   }
-  function showFront(slot) {
-    const face=slot.windows[0];
-    if (!face) return;
-    face.classList.remove('covered');
-    face.removeAttribute('aria-hidden');
-    face.tabIndex=0;
+  function renderCars() {
+    for(const c of cars) {
+      // Keep translation outside the squash effect, including far from the origin.
+      const x=(c.x-cardW/2).toFixed(2)+'px', y=(c.y-cardH/2).toFixed(2)+'px';
+      if('translate' in c.el.style)c.el.style.translate=x+' '+y;
+      else c.el.style.transform='translate3d('+x+','+y+',0)';
+      if(c.hit && elapsed-c.lastHit>180)c.hit='';
+      const cls='drifter'+(c.hit?' hit-'+c.hit:'');
+      if(c.el.className!==cls)c.el.className=cls;
+    }
   }
-  function closeOne(slot,el) {
-    if(slot.windows[0]!==el)return;
+  function reveal(c) {
+    c.windows.forEach((el,i)=>{
+      const d=reduced.matches?0:Math.min(3,i)*2;
+      el.style.left=-d+'px';el.style.top=-d+'px';el.style.zIndex=20-i;
+      el.classList.toggle('covered',i>0);
+      if(i)el.setAttribute('aria-hidden','true');else el.removeAttribute('aria-hidden');
+      el.tabIndex=i?-1:0;
+    });
+  }
+  function closeOne(c,el) {
+    if(c.windows[0]!==el)return;
     const r=el.getBoundingClientRect();
     art.burst(r.left+r.width/2,r.top+r.height/2,5);
-    slot.windows.shift();
-    el.remove();
-    showFront(slot);
-  }
-  function retire(slot) {
-    for(const el of slot.windows) {
-      el.tabIndex=-1;
-      el.setAttribute('aria-hidden','true');
-      if(reduced.matches) el.remove();
-      else {el.classList.add('retire');setTimeout(()=>el.remove(),350);}
-    }
-    slot.windows=[];
-  }
-  function nextGroup() {
-    active=slots[cursor++%slots.length];
-    retire(active);
-    const jitter=field.clientWidth>950?14:5;
-    active.left=Math.round(active.x+rand(-jitter,jitter));
-    active.top=Math.round(active.y+rand(-jitter*.6,jitter*.6));
-    remaining=reduced.matches?14:cursor<=slots.length?1:field.clientHeight<500?3:Math.floor(rand(3,6));
-    active.layer=(++generation)*16;
+    c.windows.shift();el.remove();reveal(c);
   }
   function addWindow() {
-    if(!remaining)nextGroup();
-    const slot=active, depth=slot.windows.length;
-    remaining--;
-    const faces=slots.filter(s=>s.windows.length).map(s=>s.windows[0]);
+    if(!cars.length){nextMessage(false);return;}
+    const c=cars[cursor++%cars.length];
+    if(c.windows.length>=c.capacity) {
+      c.windows=[];c.el.textContent='';
+    }
+    const depth=c.windows.length;
+    if(!depth)c.capacity=goal+(cursor<=cars.length ? cursor%2 : 0);
     const message=nextMessage(depth===0);
-    const color = depth ? Math.floor(rand(0,colors.length)) : draw(palette,colors.length,faces.map(e=>e.tint));
+    const faces=cars.filter(other=>other.windows.length).map(other=>other.windows[0].tint);
+    const color=depth?Math.floor(rand(0,colors.length)):draw(palette,colors.length,faces);
     const b=document.createElement('button');
-    b.type='button';
-    b.className='window note'+(depth?' covered':'');
-    b.tint=color;
+    b.type='button';b.className='window note';b.tint=color;
     b.setAttribute('aria-label','关闭提示，'+message);
-    if(depth) {b.setAttribute('aria-hidden','true');b.tabIndex=-1;}
-    const shift=reduced.matches?0:step*depth;
-    const x=Math.min(field.clientWidth-noteWidth-7, Math.max(5,slot.left-slot.drift*shift));
-    const y=Math.max(5,slot.top-shift);
-    b.style.cssText='left:'+x+'px;top:'+y+'px;z-index:'+(slot.layer-depth)+';--tint:'+tints[color]+';--soft:'+paperColors[color];
+    b.style.cssText='--tint:'+tints[color]+';--soft:'+paperColors[color];
     b.innerHTML='<span class="bar"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDE0IDEyIiBzaGFwZS1yZW5kZXJpbmc9ImNyaXNwRWRnZXMiPgogIDxwYXRoIGZpbGw9IiM1MzJlNTUiIGQ9Ik0yIDBoNHYxaDJWMGg0djFoMXYxaDF2NGgtMXYxaC0xdjFoLTF2MWgtMXYxSDl2MUg4djFINnYtMUg1di0xSDRWOUgzVjhIMlY3SDFWNkgwVjJoMVYxaDFaIi8+CiAgPHBhdGggZmlsbD0iI2U1NDY3NyIgZD0iTTIgMWg0djFoMlYxaDR2MWgxdjRoLTF2MWgtMXYxaC0xdjFIOXYxSDh2MUg2di0xSDVWOUg0VjhIM1Y3SDJWNkgxVjJoMVoiLz4KICA8cGF0aCBmaWxsPSIjZmY4MjliIiBkPSJNMiAxaDR2MWgyVjFoNHY0aC0xdjFoLTF2MUg5djFIOHYxSDVWOEgzVjdIMlY2SDFWMmgxWiIvPgogIDxwYXRoIGZpbGw9IiNmZmYzZTgiIGQ9Ik0zIDJoMnYxSDN2MkgyVjNoMVoiLz4KPC9zdmc+Cg==" alt="">温馨提示<span class="close">'+icon('close',16)+'</span></span><span class="message"><span></span></span>';
     b.querySelector('.message span').textContent=message;
-    b.addEventListener('click',()=>closeOne(slot,b));
-    slot.windows.push(b); stacks.append(b);
+    b.addEventListener('click',()=>closeOne(c,b));
+    c.windows.push(b);c.el.append(b);reveal(c);
   }
   function progress() {
     $('count').textContent=count;
@@ -1324,30 +1411,34 @@ const messages = {
   function controls() {
     document.body.classList.toggle('paused',paused);
     document.body.classList.toggle('finished',complete);
-    label($('play'),complete?'播放':paused?'继续':'暂停',paused||complete?'play':'pause');
-    $('replay').hidden=complete;
+    $('play').hidden=complete;
+    label($('play'),paused?'继续弹窗':'暂停弹窗',paused?'play':'pause');
   }
   function finish() {
-    complete=true;paused=false;
-    for(const slot of slots)retire(slot);
-    letter.hidden=false;
+    complete=true;
+    for(const c of cars) {
+      const el=c.el;
+      el.setAttribute('aria-hidden','true');
+      for(const note of c.windows)note.tabIndex=-1;
+      if(reduced.matches)el.remove();
+      else {el.className='drifter leaving';setTimeout(()=>el.remove(),300);}
+    }
+    cars=[];letter.hidden=false;
     $('status').textContent='520 句温馨提示已送达';
     finale();controls();
   }
   function tick(time) {
-    if (paused||document.hidden) return;
-    if(!lastTime)lastTime=time;
-    elapsed+=Math.max(0,time-lastTime);
-    lastTime=time;
+    if(paused||document.hidden)return;
+    const dt=lastTime?Math.max(0,time-lastTime):0;
+    elapsed+=dt;lastTime=time;
     paintFace(elapsed);
     if(!complete) {
       const target=Math.min(TOTAL,1+Math.floor(elapsed/STEP));
       if(target!==count) {
-        for(;count<target;count++) {
-          if(count>0)addWindow();
-        }
+        for(;count<target;count++)addWindow();
         progress();
       }
+      move(dt);
       if(elapsed>=TOTAL*STEP)finish();
     }
     frame=requestAnimationFrame(tick);
@@ -1357,19 +1448,18 @@ const messages = {
     if(!document.hidden&&!paused)frame=requestAnimationFrame(tick);
     controls();
   }
+  // Restart only the deck and motion. The envelope and the music have their own controls.
   function replay() {
-    stacks.textContent='';$('halo').textContent='';
-    letter.hidden=false;
+    stacks.textContent='';$('halo').textContent='';cars=[];
     $('status').textContent='';
-    count=1;elapsed=0;generation=0;hugUntil=0;paused=complete=false;
-    palette=[];nextMessage=makeDeck();blinkState='';
-    layout();progress();paintFace(0);resumeClock();loveSong.sync(false,true);
+    count=1;elapsed=0;lastSpark=-Infinity;paused=complete=false;
+    palette=[];nextMessage=makeDeck();hugUntil=0;
+    resumeClock();layout();progress();paintFace(0);
   }
   function toggle() {
     if(complete){replay();return;}
     paused=!paused;
-    loveSong.sync(paused);
-    $('status').textContent=paused?'已暂停':'继续播放';
+    $('status').textContent=paused?'弹窗已暂停':'继续播放弹窗';
     resumeClock();
   }
   $('play').onclick=toggle;
@@ -1390,10 +1480,9 @@ const messages = {
     if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible'))) {
       e.preventDefault();toggle();
     } else if(e.key==='Escape') {
-      paused=true;complete=false;loveSong.sync(true);
+      paused=true;complete=false;
       stacks.textContent='';$('halo').textContent='';letter.hidden=true;
-      for(const s of slots)s.windows=[];
-      remaining=0;resumeClock();
+      cars=[];layout();resumeClock();
     }
   });
   document.addEventListener('visibilitychange',resumeClock);
@@ -1402,26 +1491,11 @@ const messages = {
     cancelAnimationFrame(resizing);
     resizing=requestAnimationFrame(()=>{
       art.landscape();
-      const old=slots.map(s=>s.windows);
-      const wasHidden=letter.hidden;
-      letter.hidden=false;
-      layout();
-      letter.hidden=wasHidden;
-      old.forEach((list,i)=>{
-        const s=slots[i];
-        if(!s){list.forEach(b=>b.remove());return;}
-        s.windows=list;
-        list.forEach((b,j)=>{
-          const shift=reduced.matches?0:step*Math.min(j,4);
-          b.style.left=Math.round(Math.max(4,Math.min(field.clientWidth-noteWidth-6,s.x-s.drift*shift)))+'px';
-          b.style.top=Math.round(Math.max(4,s.y-shift))+'px';
-        });
-      });
-      if(complete)finale();
+      if(document.body.classList.contains('wrapped'))return;
+      if(complete)finale();else layout();
     });
   }
   window.addEventListener('resize',reflow);
-  window.addEventListener('songlayout',reflow);
   if (reduced.addEventListener) reduced.addEventListener('change',reflow);
   else if (reduced.addListener) reduced.addListener(reflow);
   openEnvelope(replay);
